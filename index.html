@@ -43,10 +43,11 @@ const CONFIG={formEndpoint:"",whatsapp:""};const $=s=>document.querySelector(s);
 const rooms=[["Arrival","From the balcony into the living and dining space."],["The living room","A curved lounge beside the dining area."],["The kitchen","An island kitchen with a view through to the bedroom."],["The bedroom and bath","Floor-to-ceiling windows, marble and a freestanding tub."]];
 const tour=$("#tour"),vids=[...tour.querySelectorAll("video")],bars=tour.querySelectorAll(".rail b");let shown=-1,pos=0;
 const phone=matchMedia('(max-width:900px),(pointer:coarse)').matches,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function tick(){const r=tour.getBoundingClientRect(),to=Math.min(Math.max(-r.top/(r.height-innerHeight),0),1)*3.999;pos+=(to-pos)*.09;const i=Math.floor(pos),v=vids[i];
-if(i!==shown){if(phone&&v.readyState)v.currentTime=0;shown=i;vids.forEach((x,n)=>x.classList.toggle("on",n===i));$(".cap h3").textContent=rooms[i][0];$(".cap p").textContent=rooms[i][1];[v,vids[i+1]].forEach(x=>{if(x&&x.preload!=="auto"){x.preload="auto";x.load()}})}
+if(phone){const f=vids[0];vids.slice(1).forEach(x=>{x.removeAttribute('src');x.remove()});vids.length=1;f.src='assets/film.mp4';f.loop=true;f.muted=true;f.preload='auto';f.classList.add('on');f.onclick=()=>{if(f.paused){delete f.dataset.held;f.play()}else{f.dataset.held=1;f.pause()}};document.body.classList.add('filmmode')}
+function tick(){const r=tour.getBoundingClientRect(),to=Math.min(Math.max(-r.top/(r.height-innerHeight),0),1)*3.999;if(phone)pos=Math.min((vids[0].currentTime||0)/(vids[0].duration||16)*4,3.999);else pos+=(to-pos)*.09;const i=Math.floor(pos),v=phone?vids[0]:vids[i];
+if(i!==shown){shown=i;if(!phone)vids.forEach((x,n)=>x.classList.toggle("on",n===i));$(".cap h3").textContent=rooms[i][0];$(".cap p").textContent=rooms[i][1];[v,vids[i+1]].forEach(x=>{if(x&&x.preload!=="auto"){x.preload="auto";x.load()}})}
 bars.forEach((b,n)=>b.style.transform=`scaleX(${Math.min(Math.max(pos-n,0),1)})`);
-const t=(pos-i)*((v.duration||4)-.05);if(phone){const on=r.top<innerHeight&&r.bottom>0;vids.forEach((x,n)=>{if(n===i&&on&&!still){if(x.paused)x.play().catch(()=>{})}else if(!x.paused)x.pause()})}else if(!v.seeking&&v.readyState&&Math.abs(v.currentTime-t)>.03)v.currentTime=t;requestAnimationFrame(tick)}
+const t=(pos-i)*((v.duration||4)-.05);if(phone){const on=r.top<innerHeight&&r.bottom>0;if(on&&!still){if(v.paused&&!v.dataset.held)v.play().catch(()=>{v.controls=true})}else if(!v.paused)v.pause()}else if(!v.seeking&&v.readyState&&Math.abs(v.currentTime-t)>.03)v.currentTime=t;requestAnimationFrame(tick)}
 tick();
 if(CONFIG.whatsapp)$("#wa").href="https://wa.me/"+CONFIG.whatsapp;else $("#wa").onclick=()=>$("#status").textContent="The WhatsApp number has not been added yet.";
 $("#form").onsubmit=async e=>{e.preventDefault();const f=e.target,s=$("#status");if(!CONFIG.formEndpoint){s.textContent="Not sent: the enquiry service is not connected yet.";return}s.textContent="Sending…";
@@ -135,7 +136,7 @@ body.touring #guide,body.touring #askme,body.touring .dock{visibility:hidden}
 <script>
 (()=>{const stage=tour.querySelector(".stage"),screen=tour.querySelector(".screen"),cap=tour.querySelector(".cap"),th=document.createElement("div");th.id="thumbs";stage.append(th);
 const span=()=>tour.offsetHeight-innerHeight;
-["Balcony","Living room","Kitchen","Bedroom and bath"].forEach((t,i)=>{const b=document.createElement("button");b.setAttribute("aria-label",t);b.style.backgroundImage=`url(assets/${i+1}.jpg)`;b.onclick=()=>{stop();scrollTo({top:tour.offsetTop+(i+.04)/3.999*span(),behavior:"instant"});pos=i+.04};th.append(b)});
+["Balcony","Living room","Kitchen","Bedroom and bath"].forEach((t,i)=>{const b=document.createElement("button");b.setAttribute("aria-label",t);b.style.backgroundImage=`url(assets/${i+1}.jpg)`;b.onclick=()=>{stop();const f=tour.querySelector("video");if(document.body.classList.contains("filmmode")){f.currentTime=(i+.02)*(f.duration||16)/4;return}scrollTo({top:tour.offsetTop+(i+.04)/3.999*span(),behavior:"instant"});pos=i+.04};th.append(b)});
 let was=-1;(function film(){const r=tour.getBoundingClientRect(),open=Math.min(Math.max(-r.top/(span()*.08),0),1),f=pos%1;
 screen.style.setProperty("--in",(1-open)*6+"%");screen.style.setProperty("--rad",(1-open)*200+"px");
 screen.style.setProperty("--z",1.02+f*.06);screen.style.setProperty("--x",35+f*30+"%");
@@ -178,4 +179,4 @@ nav{background:#0e0c09f2;border-color:#cfae7240}nav b{color:var(--g);letter-spac
 <script>(()=>{const lens=document.getElementById("lens"),tabs=document.getElementById("tabs");
 ["Balcony","Living and dining","Kitchen","Bedroom","Bathroom"].forEach((t,i)=>{const b=document.createElement("button");b.className="btn";b.textContent=t;b.onclick=()=>{const u=`url(assets/v${i+1}.jpg)`;lens.style.backgroundImage=lens.firstElementChild.style.backgroundImage=u;[...tabs.children].forEach(x=>x.setAttribute("aria-pressed",x===b))};tabs.append(b)});tabs.children[1].click()})()</script><style>#guide,body.touring #guide,#askme,.dock{z-index:12}#chat{z-index:13}</style><style>video{max-width:100%}
 @media(max-width:900px) and (orientation:portrait){#tour{height:420vh}.screen{clip-path:none}.screen video{object-fit:contain;object-position:50% 22%;transform:none}.screen:after{display:none}.cap{right:135px;bottom:112px}.cap h3{font-size:1.9rem}.cap p{font-size:14px;line-height:1.5}dialog video{height:auto}}
-@media(max-width:700px){.lens{aspect-ratio:16/9;width:100%}.intro{padding-top:3vh}section{padding-left:5vw;padding-right:5vw}}</style></body></html>
+@media(max-width:700px){.lens{aspect-ratio:16/9;width:100%}.intro{padding-top:3vh}section{padding-left:5vw;padding-right:5vw}}</style><style>body.filmmode #tour{height:100svh}body.filmmode #auto{display:none}</style></body></html>

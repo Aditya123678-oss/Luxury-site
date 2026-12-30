@@ -17,6 +17,9 @@
   const isSupabaseConfigured = () =>
     Boolean(cfg().supabaseUrl && cfg().supabaseAnonKey);
 
+  const localId = (prefix) =>
+    `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
   const safeParse = (raw, fallback) => {
     try {
       return raw ? JSON.parse(raw) : fallback;
@@ -43,7 +46,11 @@
   };
 
   function getSession() {
-    return readLS(KEYS.session, null);
+    const s = readLS(KEYS.session, null);
+    if (!s) return null;
+    // A leftover local-mode session must never unlock the dashboard once Supabase is enabled.
+    if (isSupabaseConfigured() && s.mode !== "supabase") return null;
+    return s;
   }
 
   function setSession(session) {
@@ -54,30 +61,90 @@
     writeLS(KEYS.session, session);
   }
 
-  function headers(extra = {}) {
+  function currentToken() {
     const c = cfg();
     const s = getSession();
-    const token = s && s.access_token ? s.access_token : c.supabaseAnonKey;
+    return s && s.access_token ? s.access_token : c.supabaseAnonKey;
+  }
+
+  function headers(extra = {}) {
+    const c = cfg();
     return {
       apikey: c.supabaseAnonKey,
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${currentToken()}`,
       "Content-Type": "application/json",
       ...extra
     };
   }
 
-  async function sbFetch(path, options = {}) {
+  let refreshPromise = null;
+  async function refreshSession() {
+    const s = getSession();
+    if (!s || s.mode !== "supabase" || !s.refresh_token) return null;
+    if (refreshPromise) return refreshPromise;
+    const base = cfg().supabaseUrl.replace(/\/+$/, "");
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${base}/auth/v1/token?grant_type=refresh_token`, {
+          method: "POST",
+          headers: { apikey: cfg().supabaseAnonKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: s.refresh_token })
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data.access_token) return null;
+        const next = {
+          ...s,
+          access_token: data.access_token,
+          refresh_token: data.refresh_token || s.refresh_token,
+          expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+          user: { email: data.user?.email || s.user?.email || "" },
+          mode: "supabase"
+        };
+        setSession(next);
+        return next;
+      } catch {
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+    return refreshPromise;
+  }
+
+  function errorMessage(text, status) {
+    try {
+      const parsed = JSON.parse(text);
+      return parsed.message || parsed.error_description || parsed.msg || parsed.error || text;
+    } catch {
+      return text || `Request failed (${status})`;
+    }
+  }
+
+  async function sbFetch(path, options = {}, allowRetry = true) {
     const base = cfg().supabaseUrl.replace(/\/+$/, "");
     const res = await fetch(`${base}${path}`, {
       ...options,
       headers: headers(options.headers || {})
     });
+
+    if (res.status === 401 && allowRetry && !String(path).startsWith("/auth/v1/")) {
+      const refreshed = await refreshSession();
+      if (refreshed) return sbFetch(path, options, false);
+    }
+
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw new Error(text || `Request failed (${res.status})`);
+      throw new Error(errorMessage(text, res.status));
     }
+    if (res.status === 204) return null;
+    const text = await res.text().catch(() => "");
+    if (!text) return null;
     const ct = res.headers.get("content-type") || "";
-    return ct.includes("application/json") ? res.json() : res.text();
+    if (ct.includes("application/json")) {
+      try { return JSON.parse(text); } catch { return null; }
+    }
+    return text;
   }
 
   function seedIfNeeded() {
@@ -137,6 +204,9 @@
     };
   }
 
+  const bySortOrder = (rows) =>
+    (rows || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+
   function fromSupabaseProject(row) {
     return {
       id: row.id,
@@ -155,22 +225,24 @@
       description: row.description || "",
       exterior: row.exterior || "",
       interior: row.interior || "",
-      amenities: (row.project_amenities || []).map((a) => ({ title: a.title, detail: a.detail || "" })),
-      specifications: (row.project_specifications || []).map((s) => ({ label: s.label, value: s.value })),
-      floorPlans: (row.project_floor_plans || []).map((f) => ({
+      amenities: bySortOrder(row.project_amenities).map((a) => ({ title: a.title, detail: a.detail || "" })),
+      specifications: bySortOrder(row.project_specifications).map((s) => ({ label: s.label, value: s.value })),
+      floorPlans: bySortOrder(row.project_floor_plans).map((f) => ({
         name: f.name, area: f.area || "", bedrooms: f.bedrooms || "", notes: f.notes || "", image: f.image_url || ""
       })),
-      gallery: (row.project_media || []).map((m) => ({
-        src: m.url, video: m.video_url || "", caption: m.caption || "", category: m.category || "interior"
+      gallery: bySortOrder(row.project_media).map((m) => ({
+        src: m.url || "", video: m.video_url || "", caption: m.caption || "", category: m.category || "interior"
       })),
-      updatedAt: row.updated_at || new Date().toISOString()
+      updatedAt: row.updated_at || row.updatedAt || new Date().toISOString()
     };
   }
+
+  const CONFLICT_SLUG_MSG = "A project with this URL slug already exists. Choose a different slug.";
 
   async function saveProject(project) {
     const clean = {
       ...project,
-      id: project.id || "proj-" + Date.now(),
+      id: project.id || localId("proj"),
       slug: UI.slugify(project.slug || project.name),
       updatedAt: new Date().toISOString(),
       amenities: Array.isArray(project.amenities) ? project.amenities : [],
@@ -178,26 +250,43 @@
       floorPlans: Array.isArray(project.floorPlans) ? project.floorPlans : [],
       gallery: Array.isArray(project.gallery) ? project.gallery : []
     };
+    if (!clean.name) throw new Error("Project name is required.");
+    if (!clean.slug) throw new Error("A valid URL slug is required.");
 
     if (isSupabaseConfigured()) {
       const payload = toSupabaseProject(clean);
-      const isUuid = /^[0-9a-f-]{36}$/i.test(clean.id);
-      let saved;
-      if (isUuid) {
-        const rows = await sbFetch(`/rest/v1/projects?id=eq.${clean.id}`, {
-          method: "PATCH",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify(payload)
-        });
-        saved = rows[0];
-      } else {
-        const rows = await sbFetch(`/rest/v1/projects`, {
-          method: "POST",
-          headers: { Prefer: "return=representation" },
-          body: JSON.stringify(payload)
-        });
-        saved = rows[0];
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean.id);
+
+      const clash = await sbFetch(
+        `/rest/v1/projects?select=id&slug=eq.${encodeURIComponent(clean.slug)}&limit=1`
+      );
+      if (clash && clash.length && (!isUuid || clash[0].id !== clean.id)) {
+        throw new Error(CONFLICT_SLUG_MSG);
       }
+
+      let saved;
+      try {
+        if (isUuid) {
+          const rows = await sbFetch(`/rest/v1/projects?id=eq.${encodeURIComponent(clean.id)}`, {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify(payload)
+          });
+          saved = rows && rows[0];
+        } else {
+          const rows = await sbFetch(`/rest/v1/projects`, {
+            method: "POST",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify(payload)
+          });
+          saved = rows && rows[0];
+        }
+      } catch (err) {
+        if (/duplicate|unique|23505/i.test(err.message || "")) throw new Error(CONFLICT_SLUG_MSG);
+        throw err;
+      }
+      if (!saved || !saved.id) throw new Error("The project could not be saved.");
+
       // Sync child collections
       const pid = saved.id;
       await Promise.all([
@@ -227,15 +316,33 @@
       if (clean.gallery.length) {
         await sbFetch(`/rest/v1/project_media`, {
           method: "POST",
-          body: JSON.stringify(clean.gallery.map((m, i) => ({ project_id: pid, url: m.src, video_url: m.video || "", caption: m.caption || "", category: m.category || "interior", sort_order: i })))
+          body: JSON.stringify(clean.gallery.map((m, i) => ({ project_id: pid, url: m.src || "", video_url: m.video || "", caption: m.caption || "", category: m.category || "interior", sort_order: i })))
         });
       }
-      return fromSupabaseProject({ ...saved, project_amenities: clean.amenities, project_specifications: clean.specifications, project_floor_plans: clean.floorPlans, project_media: clean.gallery });
+
+      const full = await sbFetch(
+        `/rest/v1/projects?id=eq.${pid}&select=*,project_media(*),project_amenities(*),project_specifications(*),project_floor_plans(*)&limit=1`
+      );
+      if (full && full.length) return fromSupabaseProject(full[0]);
+
+      return fromSupabaseProject({
+        ...saved,
+        project_amenities: clean.amenities.map((a, i) => ({ ...a, sort_order: i })),
+        project_specifications: clean.specifications.map((s, i) => ({ ...s, sort_order: i })),
+        project_floor_plans: clean.floorPlans.map((f, i) => ({
+          name: f.name, area: f.area, bedrooms: f.bedrooms, notes: f.notes, image_url: f.image, sort_order: i
+        })),
+        project_media: clean.gallery.map((m, i) => ({
+          url: m.src, video_url: m.video, caption: m.caption, category: m.category, sort_order: i
+        }))
+      });
     }
 
     seedIfNeeded();
     const list = readLS(KEYS.projects, []);
-    const idx = list.findIndex((p) => p.id === clean.id || p.slug === clean.slug);
+    const clash = list.find((p) => p.slug === clean.slug && p.id !== clean.id);
+    if (clash) throw new Error(CONFLICT_SLUG_MSG);
+    const idx = list.findIndex((p) => p.id === clean.id);
     if (idx >= 0) list[idx] = clean;
     else list.unshift(clean);
     writeLS(KEYS.projects, list);
@@ -277,7 +384,7 @@
   // ---- Inquiries ----
   async function submitInquiry(data) {
     const entry = {
-      id: "inq-" + Date.now(),
+      id: localId("inq"),
       name: String(data.name || "").trim(),
       email: String(data.email || "").trim(),
       phone: String(data.phone || "").trim(),
@@ -289,6 +396,13 @@
       status: "new",
       createdAt: new Date().toISOString()
     };
+
+    if (!entry.name || !entry.email || !entry.message) {
+      throw new Error("Please provide your name, email, and message.");
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry.email)) {
+      throw new Error("Please enter a valid email address.");
+    }
 
     // 1. If Supabase configured, persist directly to inquiries table
     if (isSupabaseConfigured()) {
@@ -349,7 +463,10 @@
     return readLS(KEYS.inquiries, []);
   }
 
+  const INQUIRY_STATUSES = ["new", "contacted", "scheduled", "archived"];
+
   async function updateInquiryStatus(id, status) {
+    if (!INQUIRY_STATUSES.includes(status)) throw new Error("Invalid inquiry status.");
     if (isSupabaseConfigured()) {
       await sbFetch(`/rest/v1/inquiries?id=eq.${encodeURIComponent(id)}`, {
         method: "PATCH",
@@ -383,19 +500,27 @@
     if (isSupabaseConfigured()) {
       const base = cfg().supabaseUrl.replace(/\/+$/, "");
       const bucket = cfg().supabaseBucket || "project-media";
-      const safeName = `${folder}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const s = getSession();
-      const token = s && s.access_token ? s.access_token : cfg().supabaseAnonKey;
-      const res = await fetch(`${base}/storage/v1/object/${bucket}/${safeName}`, {
-        method: "POST",
-        headers: {
-          apikey: cfg().supabaseAnonKey,
-          Authorization: `Bearer ${token}`,
-          "Content-Type": file.type || "application/octet-stream"
-        },
-        body: file
-      });
-      if (!res.ok) throw new Error("Upload failed (" + res.status + ")");
+      const safeFolder = String(folder || "gallery").replace(/[^a-zA-Z0-9_-]/g, "") || "gallery";
+      const safeName = `${safeFolder}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const doUpload = async () =>
+        fetch(`${base}/storage/v1/object/${bucket}/${safeName}`, {
+          method: "POST",
+          headers: {
+            apikey: cfg().supabaseAnonKey,
+            Authorization: `Bearer ${currentToken()}`,
+            "Content-Type": file.type || "application/octet-stream"
+          },
+          body: file
+        });
+      let res = await doUpload();
+      if (res.status === 401) {
+        const refreshed = await refreshSession();
+        if (refreshed) res = await doUpload();
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error("Upload failed (" + res.status + ")" + (text ? ": " + errorMessage(text, res.status) : ""));
+      }
       return `${base}/storage/v1/object/public/${bucket}/${safeName}`;
     }
 
@@ -414,12 +539,13 @@
   // ---- Site Settings ----
   async function getSettings() {
     if (isSupabaseConfigured()) {
-      const rows = await sbFetch(`/rest/v1/site_settings?select=*&limit=1`);
-      if (rows.length) {
+      const rows = await sbFetch(`/rest/v1/site_settings?select=*&order=updated_at.asc&limit=1`);
+      if (rows && rows.length) {
+        const d = window.DEFAULT_SETTINGS || {};
         return {
-          ...window.DEFAULT_SETTINGS,
-          brandName: rows[0].brand_name || window.DEFAULT_SETTINGS.brandName,
-          brandTagline: rows[0].brand_tagline || window.DEFAULT_SETTINGS.brandTagline,
+          ...d,
+          brandName: rows[0].brand_name || d.brandName,
+          brandTagline: rows[0].brand_tagline || d.brandTagline,
           contactEmail: rows[0].contact_email || "",
           contactPhone: rows[0].contact_phone || "",
           whatsapp: rows[0].whatsapp || "",
@@ -427,6 +553,7 @@
           officeAddress: rows[0].office_address || ""
         };
       }
+      return { ...(window.DEFAULT_SETTINGS || {}), ...(cfg() || {}) };
     }
     seedIfNeeded();
     return { ...window.DEFAULT_SETTINGS, ...readLS(KEYS.settings, {}) };
@@ -434,7 +561,7 @@
 
   async function saveSettings(next) {
     if (isSupabaseConfigured()) {
-      const existing = await sbFetch(`/rest/v1/site_settings?select=id&limit=1`);
+      const existing = await sbFetch(`/rest/v1/site_settings?select=id&order=updated_at.asc&limit=1`);
       const body = {
         brand_name: next.brandName,
         brand_tagline: next.brandTagline,
@@ -445,18 +572,24 @@
         office_address: next.officeAddress,
         updated_at: new Date().toISOString()
       };
-      if (existing.length) {
+      if (existing && existing.length) {
         await sbFetch(`/rest/v1/site_settings?id=eq.${existing[0].id}`, {
           method: "PATCH",
           body: JSON.stringify(body)
         });
       } else {
-        await sbFetch(`/rest/v1/site_settings`, { method: "POST", body: JSON.stringify(body) });
+        await sbFetch(`/rest/v1/site_settings`, {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(body)
+        });
       }
       return next;
     }
-    writeLS(KEYS.settings, next);
-    return next;
+    seedIfNeeded();
+    const merged = { ...(window.DEFAULT_SETTINGS || {}), ...readLS(KEYS.settings, {}), ...next };
+    writeLS(KEYS.settings, merged);
+    return merged;
   }
 
   // ---- Admin Auth ----
@@ -470,9 +603,32 @@
       });
       if (!res.ok) throw new Error("Invalid email or password.");
       const data = await res.json();
+      if (!data.access_token || !data.user) throw new Error("Sign in failed.");
+
+      // Verify the authenticated user is listed in public.admin_users before
+      // granting dashboard access (RLS enforces the same rule for all writes).
+      const adminRes = await fetch(
+        `${base}/rest/v1/admin_users?select=user_id&user_id=eq.${encodeURIComponent(data.user.id)}&limit=1`,
+        {
+          headers: {
+            apikey: cfg().supabaseAnonKey,
+            Authorization: `Bearer ${data.access_token}`
+          }
+        }
+      );
+      if (!adminRes.ok) {
+        throw new Error("Could not verify admin access. Confirm supabase/schema.sql has been run.");
+      }
+      const adminRows = await adminRes.json().catch(() => []);
+      if (!Array.isArray(adminRows) || !adminRows.length) {
+        throw new Error("This account is not authorized for the admin dashboard.");
+      }
+
       setSession({
         access_token: data.access_token,
-        user: { email: data.user?.email || email },
+        refresh_token: data.refresh_token || "",
+        expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+        user: { email: data.user.email || email },
         mode: "supabase"
       });
       return getSession();

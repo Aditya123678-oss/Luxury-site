@@ -1,0 +1,201 @@
+/* ==========================================================================
+   Luxury Architectural Design System — Tokens
+   Palette: Deep Charcoal · Warm Ivory · Champagne Gold · Muted Bronze
+   ========================================================================== */
+
+:root {
+  /* Core Palette */
+  --bg-obsidian: #0b0a08;
+  --bg-charcoal: #110f0c;
+  --bg-surface: #171410;
+  --bg-elevated: #201c16;
+  --bg-glass: rgba(14, 12, 9, 0.82);
+  --bg-glass-strong: rgba(11, 10, 8, 0.94);
+
+  --ink-ivory: #f3ede1;
+  --ink-soft: #d5cbba;
+  --ink-muted: #9e9381;
+  --ink-dark: #14110b;
+
+  --gold-bright: #ecd7a6;
+  --gold-champagne: #cfae72;
+  --gold-muted: #b08d52;
+  --bronze: #8a6c3e;
+  --bronze-deep: #5a4628;
+
+  /* Status */
+  --status-success: #6fa988;
+  --status-warn: #d9a75a;
+  --status-error: #cf6f68;
+
+  /* Borders & Hairlines */
+  --border-subtle: rgba(207, 174, 114, 0.16);
+  --border-gold: rgba(207, 174, 114, 0.34);
+  --border-strong: rgba(236, 215, 166, 0.56);
+  --border-ivory: rgba(243, 237, 225, 0.14);
+
+  /* Backward-compatible semantic aliases */
+  --p: var(--bg-obsidian);
+  --k: var(--ink-ivory);
+  --g: var(--gold-champagne);
+
+  /* Typography */
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-serif: 'Marcellus', Georgia, serif;
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --text-xs: 0.72rem;
+  --text-sm: 0.85rem;
+  --text-base: clamp(0.95rem, 0.35vw + 0.88rem, 1.05rem);
+  --text-lg: clamp(1.08rem, 0.5vw + 0.96rem, 1.28rem);
+  --text-xl: clamp(1.4rem, 1.8vw, 2rem);
+  --text-2xl: clamp(1.9rem, 3.2vw, 3rem);
+  --text-3xl: clamp(2.4rem, 4.8vw, 4.25rem);
+  --text-hero: clamp(2.9rem, 7vw, 6.4rem);
+
+  /* Spacing & Layout */
+  --nav-height: 78px;
+  --container-max: 1380px;
+  --gutter: clamp(1.25rem, 5vw, 4.5rem);
+  --section-pad: clamp(4rem, 9vw, 8.5rem);
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 28px;
+  --radius-arch: clamp(120px, 18vw, 260px) clamp(120px, 18vw, 260px) 8px 8px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-soft: 0 20px 50px rgba(0, 0, 0, 0.42);
+  --shadow-deep: 0 36px 90px rgba(0, 0, 0, 0.65);
+  --shadow-gold: 0 12px 34px rgba(207, 174, 114, 0.22);
+
+  /* Motion */
+  --ease-lux: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 220ms;
+  --dur-med: 460ms;
+  --dur-slow: 900ms;
+
+  /* Z-index Scale */
+  --z-base: 1;
+  --z-tour: 10;
+  --z-nav: 30;
+  --z-dock: 35;
+  --z-concierge: 40;
+  --z-chat: 45;
+  --z-drawer: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+}
+
+/* Base Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-obsidian);
+  color: var(--ink-ivory);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100svh;
+  background:
+    radial-gradient(120% 70% at 50% -10%, rgba(56, 44, 26, 0.42), transparent 62%),
+    radial-gradient(90% 50% at 100% 50%, rgba(42, 33, 20, 0.22), transparent 55%),
+    var(--bg-obsidian);
+  color: var(--ink-ivory);
+  font-family: var(--font-sans);
+  font-weight: 300;
+  font-size: var(--text-base);
+  line-height: 1.72;
+  overflow-x: clip;
+}
+
+/* Subtle architectural grain texture (pure static overlay, zero animation) */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+img, video, canvas, svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, textarea, select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: rgba(207, 174, 114, 0.34);
+  color: var(--ink-ivory);
+}
+
+/* Typography Hierarchy */
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 300;
+  line-height: 1.06;
+  letter-spacing: -0.01em;
+}
+
+h1 { font-size: var(--text-hero); }
+h2 {
+  font-size: var(--text-3xl);
+  color: var(--gold-bright);
+  margin-bottom: 1.1rem;
+}
+h3 {
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  line-height: 1.22;
+}
+h4 {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold-champagne);
+}
+
+p {
+  color: var(--ink-soft);
+  max-width: 66ch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

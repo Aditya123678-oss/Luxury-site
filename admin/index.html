@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin Dashboard — Aurelia Estates</title>
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#0b0a08">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Manrope:wght@300;400;500;600&family=Marcellus&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+
+  <!-- Login View -->
+  <div id="login-view" class="admin-login-wrap">
+    <div class="admin-login-card">
+      <a class="brand" href="/" style="margin-bottom:1.75rem;">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span class="brand-text">
+          <span class="brand-name">Aurelia Estates</span>
+          <span class="brand-sub">Admin Console</span>
+        </span>
+      </a>
+
+      <h2 style="font-size:2.1rem;margin-bottom:0.5rem;">Executive Access</h2>
+      <p id="login-mode-note" style="font-size:0.88rem;color:var(--ink-muted);margin-bottom:1.75rem;"></p>
+
+      <form id="login-form" style="display:grid;gap:1.35rem;">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" required autocomplete="email" placeholder="admin@aureliaestates.com">
+        </div>
+        <div class="field">
+          <label for="login-pass">Password / Workspace Passphrase</label>
+          <input id="login-pass" type="password" required minlength="4" autocomplete="current-password" placeholder="••••••••">
+        </div>
+        <button class="btn solid" type="submit" style="width:100%;">Sign In</button>
+        <p id="login-error" class="form-status" style="color:#f2b4af;" role="alert"></p>
+      </form>
+
+      <div style="margin-top:1.5rem;text-align:center;">
+        <a href="/" style="font-size:0.82rem;color:var(--gold-champagne);">← Return to website</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authenticated Dashboard Shell -->
+  <div id="app-view" class="admin-shell" hidden>
+    <aside class="admin-sidebar" aria-label="Admin navigation">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span class="brand-text">
+          <span class="brand-name">Aurelia</span>
+          <span class="brand-sub">Admin Studio</span>
+        </span>
+      </a>
+
+      <span class="badge local" id="mode-badge">Workspace</span>
+
+      <nav class="admin-nav">
+        <button type="button" data-tab="overview" aria-current="page">Overview</button>
+        <button type="button" data-tab="projects">Projects <span id="nav-proj-count">0</span></button>
+        <button type="button" data-tab="inquiries">Enquiries <span id="nav-inq-count">0</span></button>
+        <button type="button" data-tab="settings">Site Settings</button>
+      </nav>
+
+      <div class="admin-sidebar-foot">
+        <span id="user-email" style="font-size:0.78rem;color:var(--ink-muted);word-break:break-all;"></span>
+        <a class="btn sm ghost" href="/" target="_blank" rel="noopener">View Live Site</a>
+        <button class="btn sm danger" type="button" id="logout-btn">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="admin-main" id="admin-content"></main>
+  </div>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/data.js"></script>
+  <script src="/js/utils.js"></script>
+  <script src="/js/backend.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

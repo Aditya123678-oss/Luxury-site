@@ -72,6 +72,8 @@
   text-transform: uppercase;
   cursor: pointer;
   white-space: nowrap;
+  max-width: 100%;
+  text-align: center;
   transition: transform var(--dur-fast) var(--ease-lux),
               background-color var(--dur-fast) var(--ease-lux),
               border-color var(--dur-fast) var(--ease-lux),
@@ -138,6 +140,22 @@
   align-items: center;
   gap: 0.85rem;
   margin-top: 1.75rem;
+}
+
+.btn-row > * {
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .btn {
+    white-space: normal;
+    line-height: 1.35;
+    padding: 0.82rem 1.4rem;
+  }
+  .btn.sm {
+    padding: 0.55rem 1rem;
+    font-size: 0.72rem;
+  }
 }
 
 /* ---- Primary Navigation ---- */
@@ -313,14 +331,25 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 1.4rem;
-  padding: 2rem;
+  gap: 1.1rem;
+  padding: 5.5rem 1.5rem 2rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   opacity: 0;
   visibility: hidden;
   transform: translateY(-14px);
   transition: opacity var(--dur-med) var(--ease-lux),
               transform var(--dur-med) var(--ease-lux),
               visibility var(--dur-med);
+}
+
+@media (max-height: 700px) {
+  .mobile-drawer { gap: 0.7rem; }
+  .mobile-drawer a { font-size: clamp(1.45rem, 5.5vw, 2.2rem); }
+}
+
+@media (max-height: 540px) {
+  .mobile-drawer { justify-content: flex-start; }
 }
 
 .mobile-drawer.open {
@@ -331,8 +360,9 @@
 
 .mobile-drawer a {
   font-family: var(--font-display);
-  font-size: clamp(1.9rem, 7vw, 2.8rem);
+  font-size: clamp(1.65rem, 6.5vw, 2.8rem);
   font-weight: 300;
+  line-height: 1.15;
   color: var(--ink-ivory);
   letter-spacing: 0.03em;
   transition: color var(--dur-fast);
@@ -411,6 +441,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  min-width: 0;
 }
 
 .field label {
@@ -461,10 +492,15 @@
 
 .form-grid .full {
   grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.form-grid > * {
+  min-width: 0;
 }
 
 @media (max-width: 640px) {
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .form-status {
@@ -537,6 +573,7 @@
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
   padding: 1.6rem 1.7rem 1.8rem;
   gap: 0.7rem;
 }
@@ -573,10 +610,17 @@
 
 .project-card-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.65rem 1rem;
   margin-top: 0.6rem;
+}
+
+.project-card-body p,
+.project-card-loc,
+.project-card-meta span {
+  overflow-wrap: anywhere;
 }
 
 /* ---- Status Badge ---- */
@@ -609,9 +653,17 @@
 
 .footer-grid {
   display: grid;
-  grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
   gap: 2.5rem clamp(1.5rem, 3vw, 3rem);
   margin-bottom: 3rem;
+}
+
+.footer-grid > * {
+  min-width: 0;
+}
+
+.footer-links a {
+  overflow-wrap: anywhere;
 }
 
 .footer-grid h4 {
@@ -652,7 +704,7 @@
   .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 540px) {
-  .footer-grid { grid-template-columns: 1fr; }
+  .footer-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- Toast Notification ---- */
@@ -689,7 +741,7 @@
   .dock {
     display: inline-flex;
     position: fixed;
-    bottom: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     left: 14px;
     right: 14px;
     z-index: var(--z-dock);
@@ -699,7 +751,12 @@
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   }
   body.has-dock {
-    padding-bottom: 84px;
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 28px);
+    text-align: center;
   }
 }
 
@@ -721,18 +778,29 @@ dialog.lightbox::backdrop {
   backdrop-filter: blur(10px);
 }
 
-dialog.lightbox video {
+dialog.lightbox video,
+dialog.lightbox img {
   display: block;
   width: 100%;
   max-height: 78svh;
   background: #000;
 }
 
+dialog.lightbox img {
+  height: auto;
+  object-fit: contain;
+}
+
+dialog.lightbox [hidden] {
+  display: none;
+}
+
 .lightbox-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem 1rem;
   padding: 1rem 1.4rem;
   border-top: 1px solid var(--border-subtle);
 }

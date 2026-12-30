@@ -98,8 +98,15 @@
   padding: 0;
 }
 
+/* The hidden attribute must always win over class-level display rules
+   (admin login/dashboard views, lightbox media, reduced-motion controls, etc.) */
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
   background-color: var(--bg-obsidian);
   color: var(--ink-ivory);
   -webkit-font-smoothing: antialiased;
@@ -146,6 +153,24 @@ a {
 button, input, textarea, select {
   font: inherit;
   color: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Keep anchor targets clear of the fixed site navigation */
+section[id],
+.section[id],
+#floors,
+#lens,
+#gal,
+#who,
+#form,
+#inquire {
+  scroll-margin-top: calc(var(--nav-height) + 12px);
 }
 
 :focus-visible {
@@ -197,5 +222,10 @@ p {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .hero-title,
+  .hero-aside,
+  .scroll-cue i {
+    animation: none !important;
   }
 }

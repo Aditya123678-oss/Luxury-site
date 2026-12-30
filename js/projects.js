@@ -15,7 +15,10 @@
     initNav,
     initReveals,
     renderProjectCard,
-    toast
+    toast,
+    applyBrand,
+    brandName,
+    isReducedMotion
   } = window.UI;
 
   initNav();
@@ -24,6 +27,7 @@
   const footerLinks = qs("#footer-project-links");
   const lightbox = qs("#proj-lightbox");
   const lbVideo = lightbox ? qs("video", lightbox) : null;
+  const lbImg = qs("#proj-lightbox-img");
   const lbCap = qs("#proj-lightbox-cap");
 
   if (lightbox && lbVideo) {
@@ -33,20 +37,71 @@
       lbVideo.pause();
       lbVideo.removeAttribute("src");
       lbVideo.load();
+      lbVideo.hidden = false;
+      if (lbImg) {
+        lbImg.hidden = true;
+        lbImg.removeAttribute("src");
+      }
     });
   }
 
+  function openVideoLightbox(src, caption) {
+    if (!lightbox || !lbVideo) return;
+    if (lbImg) {
+      lbImg.hidden = true;
+      lbImg.removeAttribute("src");
+    }
+    lbVideo.hidden = false;
+    lbVideo.src = resolveAsset(src);
+    if (lbCap) lbCap.textContent = caption || "Residence Film";
+    lightbox.showModal();
+    lbVideo.play().catch(() => {});
+  }
+
+  function openImageLightbox(src, alt, caption) {
+    if (!lightbox || !lbImg) {
+      if (lightbox && lbVideo) openVideoLightbox("", caption);
+      return;
+    }
+    lbVideo.pause();
+    lbVideo.removeAttribute("src");
+    lbVideo.load();
+    lbVideo.hidden = true;
+    lbImg.hidden = false;
+    lbImg.src = resolveAsset(src);
+    lbImg.alt = alt || caption || "Project image";
+    if (lbCap) lbCap.textContent = caption || "Project Image";
+    lightbox.showModal();
+  }
+
+  function openMediaLightbox(item, fallbackTitle) {
+    if (!item) return;
+    if (item.video) openVideoLightbox(item.video, item.caption || fallbackTitle);
+    else openImageLightbox(item.src, item.caption || fallbackTitle, item.caption || fallbackTitle);
+  }
+
+  const [projectsResult, settingsResult] = await Promise.allSettled([
+    window.Backend.getProjects({ includeDrafts: false }),
+    window.Backend.getSettings()
+  ]);
+
+  if (settingsResult.status === "fulfilled") {
+    applyBrand(settingsResult.value);
+  }
+
   let projects = [];
-  try {
-    projects = await window.Backend.getProjects({ includeDrafts: false });
-  } catch {
+  if (projectsResult.status === "fulfilled") {
+    projects = projectsResult.value;
+  } else {
     projects = window.SEED_PROJECTS || [];
   }
 
   if (footerLinks) {
-    footerLinks.innerHTML = projects
-      .map((p) => `<li><a href="${esc(projectUrl(p.slug))}">${esc(p.name)}</a></li>`)
-      .join("");
+    footerLinks.innerHTML =
+      `<li><a href="${esc(projectsHomeUrl())}">All Projects</a></li>` +
+      projects
+        .map((p) => `<li><a href="${esc(projectUrl(p.slug))}">${esc(p.name)}</a></li>`)
+        .join("");
   }
 
   const slug = getProjectSlugFromLocation();
@@ -59,15 +114,50 @@
     else renderNotFound(slug);
   }
 
+  // Deep links such as /projects/:slug#inquire need to scroll after async render
+  if (location.hash) {
+    requestAnimationFrame(() => {
+      const target = document.getElementById(location.hash.slice(1));
+      if (target) target.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "start" });
+    });
+  }
+
+  function wireInquiryForm(form, statusEl, meta) {
+    if (!form) return;
+    const submitBtn = qs('button[type="submit"]', form);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (statusEl) statusEl.textContent = "Submitting your enquiry…";
+      if (submitBtn) submitBtn.disabled = true;
+      const data = Object.fromEntries(new FormData(form).entries());
+      data.projectSlug = meta.slug;
+      data.projectName = meta.name;
+      try {
+        const res = await window.Backend.submitInquiry(data);
+        form.reset();
+        if (statusEl) {
+          statusEl.textContent = res.savedRemote
+            ? "Thank you. Our advisory team will be in touch shortly."
+            : "Saved to your workspace enquiries (viewable in /admin). Connect Supabase for live remote delivery.";
+        }
+        toast("Enquiry submitted");
+      } catch {
+        if (statusEl) statusEl.textContent = "Could not submit right now. Please try again.";
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  }
+
   function renderDirectory() {
-    document.title = "Portfolio — Aurelia Estates";
+    document.title = `Portfolio — ${brandName()}`;
     const categories = ["All", ...new Set(projects.map((p) => p.category || "Residence"))];
 
     root.innerHTML = `
       <section class="projects-hero">
         <div class="container">
           <span class="eyebrow">Signature Developments</span>
-          <h1>The Aurelia <em class="gold-text" style="font-style:italic;font-weight:300;">Portfolio</em></h1>
+          <h1>The ${esc(brandName())} <em class="gold-text" style="font-style:italic;font-weight:300;">Portfolio</em></h1>
           <p style="margin-top:1rem;font-size:1.05rem;">Discover our collection of sky residences, penthouse concepts, and private architectural sanctuaries. Every listing is managed live via the Admin Dashboard.</p>
           <div class="filter-bar" id="cat-filters" role="group" aria-label="Filter projects by category">
             ${categories
@@ -80,12 +170,53 @@
         </div>
       </section>
 
-      <section class="section" id="inquire">
+      <section class="section" id="portfolio-list">
         <div class="container">
           <div class="project-grid" id="all-projects-grid">
             ${projects.map(renderProjectCard).join("")}
           </div>
           ${!projects.length ? `<p style="color:var(--ink-muted)">No published projects yet. Add one in the Admin Dashboard.</p>` : ""}
+        </div>
+      </section>
+
+      <section id="inquire" class="section contact-section dark">
+        <div class="container contact-grid">
+          <div class="reveal">
+            <span class="eyebrow">Private Appointments</span>
+            <h2>Request the Portfolio Dossier</h2>
+            <p>Share your details to receive curated brochures, representative layouts, and private viewing opportunities across the collection.</p>
+          </div>
+          <div class="contact-form-card reveal reveal-delay-1">
+            <form id="directory-inquiry-form">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="di-name">Full Name</label>
+                  <input id="di-name" name="name" required autocomplete="name" placeholder="Your name">
+                </div>
+                <div class="field">
+                  <label for="di-email">Email Address</label>
+                  <input id="di-email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
+                </div>
+                <div class="field">
+                  <label for="di-phone">Phone Number</label>
+                  <input id="di-phone" name="phone" type="tel" required pattern="[0-9+\\(\\)\\- ]{7,20}" autocomplete="tel" placeholder="+91 98765 43210">
+                </div>
+                <div class="field">
+                  <label for="di-visit">Preferred Visit Date</label>
+                  <input id="di-visit" name="visit" type="date">
+                </div>
+                <div class="field full">
+                  <label for="di-msg">Message</label>
+                  <textarea id="di-msg" name="message" rows="3" required>I would like to receive the portfolio dossier and arrange a private consultation.</textarea>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button class="btn solid" type="submit">Request Private Consultation</button>
+                <a class="btn ghost" href="/#contact">Flagship Enquiry</a>
+              </div>
+              <p id="dir-inquiry-status" class="form-status" role="status" style="margin-top:0.85rem;"></p>
+            </form>
+          </div>
         </div>
       </section>
     `;
@@ -103,10 +234,15 @@
         initReveals(grid);
       });
     });
+
+    wireInquiryForm(qs("#directory-inquiry-form", root), qs("#dir-inquiry-status", root), {
+      slug: "general",
+      name: "General Portfolio Enquiry"
+    });
   }
 
   function renderNotFound(missingSlug) {
-    document.title = "Project Not Found — Aurelia Estates";
+    document.title = `Project Not Found — ${brandName()}`;
     root.innerHTML = `
       <section class="projects-hero" style="min-height:60svh;display:flex;align-items:center;">
         <div class="container">
@@ -123,10 +259,14 @@
   }
 
   function renderDetail(p) {
-    document.title = `${p.name} — Aurelia Estates`;
+    document.title = `${p.name} — ${brandName()}`;
     const heroImg = resolveAsset(p.heroImage || "/assets/1.jpg");
     const heroVid = p.heroVideo ? resolveAsset(p.heroVideo) : "";
     const otherProjects = projects.filter((x) => x.slug !== p.slug).slice(0, 2);
+    const amenities = p.amenities || [];
+    const specifications = p.specifications || [];
+    const floorPlans = p.floorPlans || [];
+    const gallery = (p.gallery || []).filter((g) => g && (g.src || g.video));
 
     root.innerHTML = `
       <section class="detail-hero">
@@ -182,7 +322,7 @@
       <div class="divider"></div>
 
       ${
-        p.gallery && p.gallery.length
+        gallery.length
           ? `
         <section class="section">
           <div class="container">
@@ -191,20 +331,22 @@
                 <span class="eyebrow">Visual Archive</span>
                 <h2>Gallery</h2>
               </div>
-              <p>Curated architectural imagery and motion studies. Tap items with a play icon to watch the film.</p>
+              <p>Curated architectural imagery and motion studies. Tap a vignette to preview it in the lightbox.</p>
             </div>
             <div class="gal" id="detail-gal">
-              ${p.gallery
-                .map(
-                  (item, idx) => `
-                <button type="button" class="reveal" data-idx="${idx}">
-                  <img src="${esc(resolveAsset(item.src))}" alt="${esc(item.caption || p.name)}" loading="lazy" decoding="async">
+              ${gallery
+                .map((item, idx) => {
+                  const label = item.caption || p.name;
+                  const hasImg = Boolean(item.src);
+                  return `
+                <button type="button" class="reveal${hasImg ? "" : " no-poster"}" data-idx="${idx}" aria-label="${item.video ? "Play film" : "View image"}: ${esc(label)}">
+                  ${hasImg ? `<img src="${esc(resolveAsset(item.src))}" alt="${esc(label)}" loading="lazy" decoding="async">` : ""}
                   <div class="gal-cap">
-                    <span>${esc(item.caption || p.name)}</span>
+                    <span>${esc(label)}</span>
                     ${item.video ? `<i class="gal-play" aria-hidden="true">▶</i>` : ""}
                   </div>
-                </button>`
-                )
+                </button>`;
+                })
                 .join("")}
             </div>
           </div>
@@ -221,8 +363,10 @@
               <h2>Amenities</h2>
             </div>
           </div>
-          <div class="amenity-grid">
-            ${(p.amenities || [])
+          ${
+            amenities.length
+              ? `<div class="amenity-grid">
+            ${amenities
               .map(
                 (a) => `
               <div class="amenity-card reveal">
@@ -231,7 +375,9 @@
               </div>`
               )
               .join("")}
-          </div>
+          </div>`
+              : `<p class="reveal" style="color:var(--ink-muted)">Amenity details are shared upon private enquiry.</p>`
+          }
         </div>
       </section>
 
@@ -242,17 +388,24 @@
           <div class="reveal">
             <span class="eyebrow">Technical Sheet</span>
             <h2>Specifications</h2>
-            <dl class="spec-table">
-              ${(p.specifications || [])
+            ${
+              specifications.length
+                ? `<dl class="spec-table">
+              ${specifications
                 .map((s) => `<div class="spec-row"><dt>${esc(s.label)}</dt><dd>${esc(s.value)}</dd></div>`)
                 .join("")}
-            </dl>
+            </dl>`
+                : `<p style="color:var(--ink-muted)">Specifications are confirmed upon private enquiry.</p>`
+            }
           </div>
           <div class="reveal reveal-delay-1">
             <span class="eyebrow">Layouts</span>
             <h2>Floor Plans</h2>
-            <div class="plans-grid">
-              ${(p.floorPlans || [])
+            <p style="font-size:0.88rem;color:var(--ink-muted);margin-bottom:1.25rem;">Representative layout impressions. Official architectural drawings and dimensions are shared on enquiry.</p>
+            ${
+              floorPlans.length
+                ? `<div class="plans-grid">
+              ${floorPlans
                 .map(
                   (f) => `
                 <article class="plan-card">
@@ -268,7 +421,9 @@
                 </article>`
                 )
                 .join("")}
-            </div>
+            </div>`
+                : `<p style="color:var(--ink-muted)">Floor plan drawings are shared upon enquiry.</p>`
+            }
           </div>
         </div>
       </section>
@@ -285,15 +440,15 @@
               <div class="form-grid">
                 <div class="field">
                   <label for="pi-name">Full Name</label>
-                  <input id="pi-name" name="name" required placeholder="Your name">
+                  <input id="pi-name" name="name" required autocomplete="name" placeholder="Your name">
                 </div>
                 <div class="field">
                   <label for="pi-email">Email Address</label>
-                  <input id="pi-email" name="email" type="email" required placeholder="you@example.com">
+                  <input id="pi-email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
                 </div>
                 <div class="field">
                   <label for="pi-phone">Phone Number</label>
-                  <input id="pi-phone" name="phone" type="tel" required pattern="[0-9+() \\-]{7,20}" placeholder="+91 98765 43210">
+                  <input id="pi-phone" name="phone" type="tel" required pattern="[0-9+\\(\\)\\- ]{7,20}" autocomplete="tel" placeholder="+91 98765 43210">
                 </div>
                 <div class="field">
                   <label for="pi-visit">Preferred Visit Date</label>
@@ -334,42 +489,24 @@
 
     initReveals(root);
 
-    // Wire gallery video lightbox
+    // Pause decorative hero video for reduced-motion visitors
+    const heroVideo = qs(".detail-hero-media video", root);
+    if (heroVideo && isReducedMotion()) heroVideo.pause();
+
+    // Wire gallery lightbox (videos and still imagery)
     const detailGal = qs("#detail-gal", root);
-    if (detailGal && lightbox && lbVideo) {
+    if (detailGal) {
       qsa("button", detailGal).forEach((btn) => {
         btn.addEventListener("click", () => {
-          const item = p.gallery[Number(btn.dataset.idx)];
-          if (!item || !item.video) return;
-          lbVideo.src = resolveAsset(item.video);
-          if (lbCap) lbCap.textContent = item.caption || p.name;
-          lightbox.showModal();
-          lbVideo.play().catch(() => {});
+          const item = gallery[Number(btn.dataset.idx)];
+          openMediaLightbox(item, p.name);
         });
       });
     }
 
-    // Wire project inquiry form
-    const form = qs("#project-inquiry-form", root);
-    const status = qs("#pi-status", root);
-    if (form) {
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        status.textContent = "Submitting your enquiry…";
-        const data = Object.fromEntries(new FormData(form).entries());
-        data.projectSlug = p.slug;
-        data.projectName = p.name;
-        try {
-          const res = await window.Backend.submitInquiry(data);
-          form.reset();
-          status.textContent = res.savedRemote
-            ? "Thank you. Our advisory team will be in touch shortly."
-            : "Saved to your workspace enquiries (viewable in /admin). Connect Supabase for live remote delivery.";
-          toast("Enquiry submitted");
-        } catch {
-          status.textContent = "Could not submit right now. Please try again.";
-        }
-      });
-    }
+    wireInquiryForm(qs("#project-inquiry-form", root), qs("#pi-status", root), {
+      slug: p.slug,
+      name: p.name
+    });
   }
 })();

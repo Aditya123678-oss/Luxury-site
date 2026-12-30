@@ -33,7 +33,7 @@
       <li><a href="#projects">Projects</a></li>
       <li><a href="#gallery">Gallery</a></li>
       <li><a href="#about">About</a></li>
-      <li><a href="/admin/index.html">Admin</a></li>
+      <li><a href="/admin">Admin</a></li>
       <li><a class="nav-cta" href="#contact">Enquire</a></li>
     </ul>
 
@@ -52,7 +52,7 @@
     <a href="#gallery">Gallery</a>
     <a href="#about">About</a>
     <a href="#contact">Enquire</a>
-    <a href="/admin/index.html" style="font-size:1.1rem;color:var(--gold-champagne);margin-top:0.5rem;">Admin Dashboard</a>
+    <a href="/admin" style="font-size:1.1rem;color:var(--gold-champagne);margin-top:0.5rem;">Admin Dashboard</a>
   </div>
 
   <!-- 1. Full-Screen Cinematic Hero -->
@@ -132,12 +132,12 @@
       <div class="stage">
         <span class="tour-label">Interactive Walkthrough · Scroll or tap a space</span>
         <div class="screen">
-          <button class="btn sm" id="auto" type="button" aria-pressed="false">Play the tour</button>
           <video muted playsinline preload="metadata" poster="assets/1.jpg" src="assets/s1.mp4"></video>
           <video muted playsinline preload="none" poster="assets/2.jpg" src="assets/s2.mp4"></video>
           <video muted playsinline preload="none" poster="assets/3.jpg" src="assets/s3.mp4"></video>
           <video muted playsinline preload="none" poster="assets/4.jpg" src="assets/s4.mp4"></video>
         </div>
+        <button class="btn sm" id="auto" type="button" aria-pressed="false">Play the tour</button>
         <div class="rail" aria-hidden="true"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div>
         <div class="cap" aria-live="polite"><h3></h3><p></p></div>
       </div>
@@ -265,7 +265,7 @@
         <div class="project-grid" id="portfolio-grid"></div>
 
         <div class="btn-row" style="justify-content:center;margin-top:2.75rem;">
-          <a class="btn" href="/projects/index.html">View All Projects</a>
+          <a class="btn" href="/projects">View All Projects</a>
         </div>
       </div>
     </section>
@@ -432,7 +432,7 @@
               </div>
               <div class="field">
                 <label for="f-phone">Phone Number</label>
-                <input id="f-phone" name="phone" type="tel" required pattern="[0-9+() \-]{7,20}" autocomplete="tel" placeholder="+91 98765 43210">
+                <input id="f-phone" name="phone" type="tel" required pattern="[0-9+\(\)\- ]{7,20}" autocomplete="tel" placeholder="+91 98765 43210">
               </div>
               <div class="field">
                 <label for="f-visit">Preferred Visit Date (Optional)</label>
@@ -482,11 +482,8 @@
 
         <div>
           <h4>Portfolio</h4>
-          <ul class="footer-links">
-            <li><a href="/projects/index.html">All Projects</a></li>
-            <li><a href="/projects/index.html?slug=luxury-residences">5BHK Residences</a></li>
-            <li><a href="/projects/index.html?slug=skyline-tower">Skyline Tower</a></li>
-            <li><a href="/projects/index.html?slug=premium-villas">Premium Villas</a></li>
+          <ul class="footer-links" id="footer-project-links">
+            <li><a href="/projects">All Projects</a></li>
           </ul>
         </div>
 
@@ -495,7 +492,7 @@
           <ul class="footer-links">
             <li><a href="#contact">Private Consultation</a></li>
             <li><a href="#who">Private Invitation</a></li>
-            <li><a href="/admin/index.html">Admin Dashboard</a></li>
+            <li><a href="/admin">Admin Dashboard</a></li>
           </ul>
         </div>
       </div>

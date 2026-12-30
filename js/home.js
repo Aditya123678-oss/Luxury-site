@@ -4,7 +4,22 @@
    ========================================================================== */
 
 (function () {
-  const { qs, qsa, isReducedMotion, isMobileViewport, resolveAsset, toast, initReveals, initNav, renderProjectCard } = window.UI;
+  const {
+    qs,
+    qsa,
+    esc,
+    isReducedMotion,
+    isMobileViewport,
+    resolveAsset,
+    projectUrl,
+    projectsHomeUrl,
+    toast,
+    initReveals,
+    initNav,
+    brandName,
+    applyBrand,
+    renderProjectCard
+  } = window.UI;
 
   initNav();
   initReveals();
@@ -20,11 +35,13 @@
   const hero = qs("#hero");
   const heroVideo = qs("#hero-video");
   if (heroVideo && hero) {
+    let heroInView = false;
     if (still) {
       heroVideo.pause();
     } else if ("IntersectionObserver" in window) {
       const heroIO = new IntersectionObserver(
         ([entry]) => {
+          heroInView = entry.isIntersecting;
           if (entry.isIntersecting && !document.hidden) {
             heroVideo.play().catch(() => {});
           } else {
@@ -34,6 +51,13 @@
         { threshold: 0.08 }
       );
       heroIO.observe(hero);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          if (!heroVideo.paused) heroVideo.pause();
+        } else if (heroInView) {
+          heroVideo.play().catch(() => {});
+        }
+      });
     }
 
     // Subtle GPU-only parallax on hero media
@@ -95,14 +119,16 @@
       v.remove();
     });
     vids.length = 1;
-    f.src = resolveAsset("assets/s1.mp4");
+    const firstSrc = resolveAsset("assets/s1.mp4");
+    if (f.src !== firstSrc) f.src = firstSrc;
     f.loop = false;
     f.dataset.k = "0";
     f.go = (n) => {
       const idx = ((n % 4) + 4) % 4;
+      const nextSrc = resolveAsset(`assets/s${idx + 1}.mp4`);
       f.dataset.k = String(idx);
       delete f.dataset.held;
-      f.src = resolveAsset(`assets/s${idx + 1}.mp4`);
+      if (f.src !== nextSrc) f.src = nextSrc;
       f.play().catch(() => { f.controls = true; });
     };
     f.onended = () => f.go(Number(f.dataset.k) + 1);
@@ -168,6 +194,8 @@
     if (phone) {
       const f = vids[0];
       tourState.pos = Number(f.dataset.k || 0) + Math.min((f.currentTime || 0) / (f.duration || 4), 0.999);
+    } else if (still) {
+      tourState.pos = to;
     } else {
       tourState.pos += (to - tourState.pos) * 0.09;
     }
@@ -234,7 +262,7 @@
     }
 
     // Keep animating only while tour is visible or still easing
-    const settling = !phone && Math.abs(to - tourState.pos) > 0.002;
+    const settling = !phone && !still && Math.abs(to - tourState.pos) > 0.002;
     if ((tourInView || settling) && !document.hidden) {
       tourRaf = requestAnimationFrame(tourFrame);
     }
@@ -282,8 +310,10 @@
     });
   }
 
-  // Auto-glide Tour Button
-  if (autoBtn && tour) {
+  // Auto-glide Tour Button (hidden for reduced-motion visitors)
+  if (autoBtn && still) {
+    autoBtn.hidden = true;
+  } else if (autoBtn && tour) {
     const glide = (now) => {
       const end = tour.offsetTop + tour.offsetHeight - window.innerHeight;
       const dt = Math.min(now - (glideLast || now), 50);
@@ -528,8 +558,7 @@
         // Footer imprint
         ctx.fillStyle = "rgba(207, 174, 114, 0.72)";
         ctx.font = "400 20px Manrope, sans-serif";
-        const brand = (window.SITE_CONFIG && window.SITE_CONFIG.brandName) || "AURELIA ESTATES";
-        ctx.fillText(`${brand.toUpperCase()}  ·  ARTIST’S IMPRESSION`, W / 2, 1272);
+        ctx.fillText(`${brandName().toUpperCase()}  ·  ARTIST’S IMPRESSION`, W / 2, 1272);
 
         try {
           lastCardDataUrl = c.toDataURL("image/jpeg", 0.92);
@@ -612,9 +641,19 @@
 
   // ---- 7. Dynamic Portfolio Showcase (from centralized Backend/data.js) ----
   const portfolioGrid = qs("#portfolio-grid");
-  if (portfolioGrid && window.Backend) {
+  const footerProjectLinks = qs("#footer-project-links");
+  const renderFooterProjectLinks = (list) => {
+    if (!footerProjectLinks) return;
+    footerProjectLinks.innerHTML =
+      `<li><a href="${esc(projectsHomeUrl())}">All Projects</a></li>` +
+      list.map((p) => `<li><a href="${esc(projectUrl(p.slug))}">${esc(p.name)}</a></li>`).join("");
+  };
+
+  if (window.Backend) {
     window.Backend.getProjects({ includeDrafts: false })
       .then((projects) => {
+        renderFooterProjectLinks(projects);
+        if (!portfolioGrid) return;
         if (!projects.length) {
           portfolioGrid.innerHTML = `<p style="color:var(--ink-muted)">New residences coming soon.</p>`;
           return;
@@ -624,6 +663,8 @@
       })
       .catch(() => {
         const seed = window.SEED_PROJECTS || [];
+        renderFooterProjectLinks(seed);
+        if (!portfolioGrid) return;
         portfolioGrid.innerHTML = seed.slice(0, 3).map(renderProjectCard).join("");
         initReveals(portfolioGrid);
       });
@@ -636,8 +677,10 @@
 
   if (window.Backend) {
     window.Backend.getSettings().then((settings) => {
-      if (waLink && settings.whatsapp) {
-        waLink.href = "https://wa.me/" + settings.whatsapp.replace(/[^\d]/g, "");
+      applyBrand(settings);
+      const waDigits = String(settings.whatsapp || "").replace(/[^\d]/g, "");
+      if (waLink && waDigits) {
+        waLink.href = "https://wa.me/" + waDigits;
       } else if (waLink) {
         waLink.addEventListener("click", (e) => {
           e.preventDefault();
@@ -647,17 +690,19 @@
       const contactEmailEl = qs("#contact-email-val");
       const contactPhoneEl = qs("#contact-phone-val");
       const contactAddrEl = qs("#contact-address-val");
-      if (contactEmailEl && settings.contactEmail) contactEmailEl.textContent = settings.contactEmail;
-      if (contactPhoneEl && settings.contactPhone) contactPhoneEl.textContent = settings.contactPhone;
-      if (contactAddrEl && settings.officeAddress) contactAddrEl.textContent = settings.officeAddress;
+      if (contactEmailEl) contactEmailEl.textContent = settings.contactEmail || "Configured via Admin Dashboard";
+      if (contactPhoneEl) contactPhoneEl.textContent = settings.contactPhone || "Callback requested via form below";
+      if (contactAddrEl) contactAddrEl.textContent = settings.officeAddress || "Private Viewing Gallery — By Appointment Only";
     }).catch(() => {});
   }
 
   if (form) {
+    const submitBtn = qs('button[type="submit"]', form);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!status) return;
       status.textContent = "Submitting your private request…";
+      if (submitBtn) submitBtn.disabled = true;
       const fd = new FormData(form);
       const data = Object.fromEntries(fd.entries());
       data.projectSlug = "luxury-residences";
@@ -667,6 +712,9 @@
       try {
         const res = await window.Backend.submitInquiry(data);
         form.reset();
+        if (selectedFloor && msgInput) {
+          msgInput.value = `I would like to know about a 5BHK residence on floor ${selectedFloor}.`;
+        }
         if (res.savedRemote) {
           status.textContent = "Thank you. Your private consultation request has been received.";
         } else {
@@ -675,6 +723,8 @@
         toast("Enquiry submitted");
       } catch (err) {
         status.textContent = "Your request could not be sent. Please verify your details and try again.";
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
   }
@@ -703,6 +753,12 @@
   if (chatClose) {
     chatClose.addEventListener("click", () => setChatOpen(false));
   }
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && chat && chat.classList.contains("open")) {
+      setChatOpen(false);
+      if (askMe) askMe.focus({ preventScroll: true });
+    }
+  });
 
   const later = "I don’t have confirmed details on that yet. Please submit an enquiry and our advisory team will share full documentation.";
   const faq = [

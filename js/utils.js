@@ -17,11 +17,27 @@
   const isMobileViewport = () =>
     window.matchMedia("(max-width: 900px), (pointer: coarse)").matches;
 
+  // Resolve the public site root from this script's own URL. This keeps asset
+  // URLs working on Vercel clean routes, local static servers, file:// previews,
+  // and sub-path deployments (e.g. GitHub Pages project sites).
+  const ROOT_URL = (() => {
+    try {
+      const s = document.currentScript;
+      if (s && s.src) return new URL("../", s.src);
+      if (location.protocol === "file:") return new URL("./", location.href);
+      return new URL("/", location.href);
+    } catch {
+      return null;
+    }
+  })();
+
   function resolveAsset(path) {
     if (!path) return "";
     if (/^(https?:|data:|blob:|\/\/)/i.test(path)) return path;
-    // Normalize relative / root paths cleanly for both root and nested routes
-    const clean = path.replace(/^\.?\//, "");
+    const clean = String(path).replace(/^\.?\//, "");
+    try {
+      if (ROOT_URL) return new URL(clean, ROOT_URL).href;
+    } catch {}
     if (location.protocol === "file:") {
       const depth = location.pathname.includes("/projects/") || location.pathname.includes("/admin/") ? "../" : "./";
       return depth + clean;
@@ -29,26 +45,32 @@
     return "/" + clean;
   }
 
-  function projectUrl(slug) {
-    if (!slug) return location.protocol === "file:" ? "./projects/index.html" : "/projects/";
-    // Works on both Vercel clean rewrites (/projects/:slug) and static HTTP servers
-    const isLocalStatic = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname) && location.port;
-    if (location.protocol === "file:") {
-      const prefix = location.pathname.includes("/projects/") ? "./index.html" : "./projects/index.html";
-      return `${prefix}?slug=${encodeURIComponent(slug)}`;
-    }
-    if (isLocalStatic) {
-      return `/projects/index.html?slug=${encodeURIComponent(slug)}`;
-    }
-    return `/projects/${encodeURIComponent(slug)}`;
-  }
+  const isLocalStaticHost = () =>
+    /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
 
   function projectsHomeUrl() {
     if (location.protocol === "file:") {
       return location.pathname.includes("/projects/") ? "./index.html" : "./projects/index.html";
     }
-    const isLocalStatic = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname) && location.port;
-    return isLocalStatic ? "/projects/index.html" : "/projects";
+    const basePath = ROOT_URL ? ROOT_URL.pathname.replace(/\/+$/, "") : "";
+    if (isLocalStaticHost() || basePath) return `${basePath}/projects/index.html`;
+    return "/projects";
+  }
+
+  function projectUrl(slug) {
+    if (!slug) return projectsHomeUrl();
+    if (location.protocol === "file:") {
+      const prefix = location.pathname.includes("/projects/") ? "./index.html" : "./projects/index.html";
+      return `${prefix}?slug=${encodeURIComponent(slug)}`;
+    }
+    // On Vercel (root deployment) use the clean rewrite /projects/:slug.
+    // On plain static servers, localhost, or sub-path deployments fall back to
+    // the query-string route which works without server rewrites.
+    const basePath = ROOT_URL ? ROOT_URL.pathname.replace(/\/+$/, "") : "";
+    if (isLocalStaticHost() || basePath) {
+      return `${basePath}/projects/index.html?slug=${encodeURIComponent(slug)}`;
+    }
+    return `/projects/${encodeURIComponent(slug)}`;
   }
 
   function getProjectSlugFromLocation() {
@@ -59,7 +81,11 @@
     const path = location.pathname.replace(/\/+$/, "");
     const match = path.match(/\/projects\/([^/]+)$/i);
     if (match && match[1].toLowerCase() !== "index.html") {
-      return decodeURIComponent(match[1]).toLowerCase();
+      try {
+        return decodeURIComponent(match[1]).toLowerCase();
+      } catch {
+        return match[1].toLowerCase();
+      }
     }
     return "";
   }
@@ -82,7 +108,7 @@
   }
 
   function initReveals(root = document) {
-    const items = qsa(".reveal", root);
+    const items = qsa(".reveal", root).filter((el) => !el.classList.contains("is-visible"));
     if (!items.length) return;
     if (isReducedMotion() || !("IntersectionObserver" in window)) {
       items.forEach((el) => el.classList.add("is-visible"));
@@ -116,18 +142,25 @@
     if (!toggle || !drawer) return;
 
     const closeBtn = qs(".mobile-drawer-close", drawer);
-    const setOpen = (open) => {
+    const setOpen = (open, restoreFocus = false) => {
       drawer.classList.toggle("open", open);
       toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
       drawer.setAttribute("aria-hidden", String(!open));
       document.body.style.overflow = open ? "hidden" : "";
+      if (open) {
+        const first = qs("a, button", drawer);
+        if (first) first.focus({ preventScroll: true });
+      } else if (restoreFocus) {
+        toggle.focus({ preventScroll: true });
+      }
     };
 
     toggle.addEventListener("click", () => setOpen(!drawer.classList.contains("open")));
-    if (closeBtn) closeBtn.addEventListener("click", () => setOpen(false));
+    if (closeBtn) closeBtn.addEventListener("click", () => setOpen(false, true));
     qsa("a", drawer).forEach((link) => link.addEventListener("click", () => setOpen(false)));
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && drawer.classList.contains("open")) setOpen(false);
+      if (e.key === "Escape" && drawer.classList.contains("open")) setOpen(false, true);
     });
   }
 
@@ -152,6 +185,25 @@
       .replace(/^-+|-+$/g, "");
   }
 
+  let activeBrandName = "Aurelia Estates";
+  function brandName() {
+    return activeBrandName;
+  }
+
+  // Applies admin-managed brand settings to the visible page.
+  function applyBrand(settings = {}) {
+    const name = String(settings.brandName || "").trim();
+    if (name) {
+      activeBrandName = name;
+      qsa(".brand-name").forEach((el) => { el.textContent = name; });
+      document.title = document.title.replace(/Aurelia Estates/g, name);
+    }
+    const tagline = String(settings.brandTagline || "").trim();
+    if (tagline) {
+      qsa(".site-footer .brand-sub").forEach((el) => { el.textContent = tagline; });
+    }
+  }
+
   function ensureFavicon() {
     if (document.querySelector('link[rel="icon"]')) return;
     const link = document.createElement("link");
@@ -165,10 +217,11 @@
   function renderProjectCard(project) {
     const cover = resolveAsset(project.heroImage || "/assets/1.jpg");
     const href = projectUrl(project.slug);
+    const alt = project.location ? `${project.name} — ${project.location}` : project.name;
     return `
       <article class="project-card reveal">
         <a href="${esc(href)}" class="project-card-media" aria-label="Explore ${esc(project.name)}">
-          <img src="${esc(cover)}" alt="${esc(project.name)} — ${esc(project.location)}" loading="lazy" decoding="async">
+          <img src="${esc(cover)}" alt="${esc(alt)}" loading="lazy" decoding="async">
           <span class="project-card-badge">${esc(project.category || "Residence")}</span>
         </a>
         <div class="project-card-body">
@@ -205,6 +258,8 @@
     initNav,
     formatDate,
     slugify,
+    brandName,
+    applyBrand,
     renderProjectCard
   };
 })();

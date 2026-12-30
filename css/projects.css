@@ -76,7 +76,12 @@
   position: relative;
   z-index: 2;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
+}
+
+.detail-hero-inner > * {
+  min-width: 0;
 }
 
 .detail-breadcrumbs {
@@ -103,12 +108,18 @@
   border-top: 1px solid var(--border-gold);
 }
 
+.detail-stat {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .detail-stat strong {
   display: block;
   font-family: var(--font-display);
   font-size: 1.55rem;
   color: var(--gold-bright);
   font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .detail-stat span {
@@ -123,6 +134,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(1.5rem, 3.5vw, 3rem);
+}
+
+.split-grid > * {
+  min-width: 0;
 }
 
 .panel-card {
@@ -165,6 +180,25 @@
   font-size: 0.98rem;
   color: var(--ink-ivory);
   text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* Gallery button when a media item has a film but no poster image */
+.gal button.no-poster {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  background: linear-gradient(145deg, #1b1610, #0d0b08);
+  border: 1px solid var(--border-gold);
+}
+.gal button.no-poster .gal-cap {
+  position: static;
+  width: 100%;
+  background: none;
+}
+.gal button.no-poster .gal-play {
+  font-size: 1.6rem;
+  color: var(--gold-bright);
 }
 
 /* ---- Floor Plans Grid ---- */
@@ -210,7 +244,7 @@
 }
 
 @media (max-width: 820px) {
-  .split-grid { grid-template-columns: 1fr; }
+  .split-grid { grid-template-columns: minmax(0, 1fr); }
   .spec-row { flex-direction: column; gap: 0.2rem; }
   .spec-row dd { text-align: left; }
 }
